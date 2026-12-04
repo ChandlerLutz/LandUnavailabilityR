@@ -5,3 +5,7 @@
 *~
 .DS_Store
 LandUnavailabilityR.Rproj
+__pycache__/
+*.pyc
+*.Rcheck/
+*.tar.gz
