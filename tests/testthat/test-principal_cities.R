@@ -58,4 +58,8 @@ test_that("lu_match_principal_cities enforces -pop majority-area matching, UTF-8
   expect_equal(data.table::uniqueN(res_all$place_GISJOIN), 4L)
   expect_equal(res_all$place_GISJOIN[res_all$GEOID == "11260"], "G02_ANC")
   expect_equal(res_all$place_GISJOIN[res_all$GEOID == "41980"], "G72_SJU")
+
+  # M-6: overlap_thresh strictly in (0, 1)
+  expect_error(lu_match_principal_cities(cbsa_sf, places_sf, pop_dt, overlap_thresh = 1), "\\(0, 1\\)")
+  expect_error(lu_match_principal_cities(cbsa_sf, places_sf, pop_dt, overlap_thresh = 0), "\\(0, 1\\)")
 })

@@ -279,6 +279,10 @@ f_clip_rings_by_id <- function(rings_sf, clip_sf, id_col) {
 #' OGC-valid ring winding, optionally clipped to matching polygons in
 #' \code{clip_sf}.
 #'
+#' @details Each circular boundary is discretized as a 256-vertex regular
+#'   polygon, whose area is \code{-0.010\%} below analytical \eqn{\pi r^2}
+#'   (negligible impact on share-weighted extractions).
+#'
 #' @param centroids_sf An \code{sf} object with \code{POINT} geometries.
 #' @param id_col Character scalar giving the identifier column name.
 #' @param radii_km Strictly increasing numeric vector of ring boundaries in km.

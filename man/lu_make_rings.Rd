@@ -32,3 +32,8 @@ Constructs disjoint concentric annular rings in \code{EPSG:5070} with
 OGC-valid ring winding, optionally clipped to matching polygons in
 \code{clip_sf}.
 }
+\details{
+Each circular boundary is discretized as a 256-vertex regular
+  polygon, whose area is \code{-0.010\%} below analytical \eqn{\pi r^2}
+  (negligible impact on share-weighted extractions).
+}

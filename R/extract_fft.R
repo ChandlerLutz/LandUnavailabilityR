@@ -32,10 +32,10 @@
 #'   \code{water_pct}, \code{wetlands_pct}, \code{ice_snow_pct},
 #'   \code{total_unavail_union_pct}, \code{foreign_ca_pct}, and
 #'   \code{foreign_mx_pct}.
-#' @importFrom data.table ":=" data.table fread rbindlist setnames
+#' @importFrom data.table ":=" data.table fread rbindlist setnames uniqueN
 #' @importFrom sf st_coordinates st_crs st_geometry_type st_is_empty
 #'   st_transform
-#' @importFrom terra crs rast
+#' @importFrom terra crs is.lonlat linearUnits ncol nlyr nrow rast
 #' @export
 lu_extract_fft_rings <- function(grid_300m_path,
                                  points_sf,
@@ -54,6 +54,11 @@ lu_extract_fft_rings <- function(grid_300m_path,
        !file.exists(exact_30m_rast_path))) {
     stop("exact_30m_rast_path does not exist: ", exact_30m_rast_path)
   }
+  if (!is.numeric(exact_radii_max_km) || length(exact_radii_max_km) != 1L ||
+      is.na(exact_radii_max_km) || !is.finite(exact_radii_max_km) ||
+      exact_radii_max_km < 0) {
+    stop("exact_radii_max_km must be a finite numeric scalar >= 0.")
+  }
   if (!is.numeric(n_workers) || length(n_workers) != 1L || is.na(n_workers) ||
       !(as.integer(n_workers) >= 1L || as.integer(n_workers) == -1L)) {
     stop("n_workers must be a positive integer or -1L.")
@@ -61,8 +66,39 @@ lu_extract_fft_rings <- function(grid_300m_path,
   n_workers <- as.integer(n_workers)
 
   pts_5070 <- f_prep_ring_inputs(points_sf, id_col, radii_km)
+  orig_id_chr <- as.character(pts_5070[[id_col]])
+  if (anyNA(orig_id_chr) || data.table::uniqueN(orig_id_chr) != nrow(pts_5070)) {
+    stop("points_sf[['", id_col, "']] must contain unique non-NA identifiers.")
+  }
+
   r_grid <- terra::rast(grid_300m_path)
+  if (terra::nrow(r_grid) < 1L || terra::ncol(r_grid) < 1L) {
+    stop("grid_300m_path raster must have at least 1 row and 1 column.")
+  }
+  if (terra::nlyr(r_grid) < 10L) {
+    stop("grid_300m_path must be a 10-band physical LU raster; got ", terra::nlyr(r_grid), ".")
+  }
   target_crs <- sf::st_crs(terra::crs(r_grid))
+  if (is.na(target_crs)) {
+    stop("grid_300m_path must have a valid non-NA CRS.")
+  }
+  if (isTRUE(suppressWarnings(terra::is.lonlat(r_grid))) ||
+      abs(terra::linearUnits(r_grid) - 1) > 1e-6) {
+    stop("grid_300m_path must use a projected meter-based CRS (linearUnits == 1).")
+  }
+  if (!is.null(exact_30m_rast_path)) {
+    r_ex <- terra::rast(exact_30m_rast_path)
+    if (terra::nrow(r_ex) < 1L || terra::ncol(r_ex) < 1L) {
+      stop("exact_30m_rast_path raster must have at least 1 row and 1 column.")
+    }
+    if (terra::nlyr(r_ex) != 1L && terra::nlyr(r_ex) < 10L) {
+      stop("exact_30m_rast_path must have 1 layer (30m) or at least 10 bands; got ", terra::nlyr(r_ex), ".")
+    }
+    ex_crs <- sf::st_crs(terra::crs(r_ex))
+    if (is.na(ex_crs) || ex_crs != target_crs) {
+      stop("CRS mismatch between exact_30m_rast_path and grid_300m_path.")
+    }
+  }
   if (sf::st_crs(pts_5070) != target_crs) {
     pts_5070 <- sf::st_transform(pts_5070, crs = target_crs)
   }

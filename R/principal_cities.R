@@ -99,7 +99,7 @@ f_resolve_name_col <- function(sf_obj, label) {
 #'   \code{"GISJOIN"}).
 #' @param pop_col Character scalar population column name in \code{pop_dt}
 #'   (default \code{"pop"}).
-#' @param overlap_thresh Numeric scalar overlap threshold in \code{(0, 1]}
+#' @param overlap_thresh Numeric scalar overlap threshold in \code{(0, 1)}
 #'   (default \code{0.5}).
 #' @param conus_only Logical; if \code{TRUE} (default), filters \code{cbsa_sf}
 #'   and \code{places_sf} to CONUS (excluding AK, HI, PR, and territories).

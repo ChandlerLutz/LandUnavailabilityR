@@ -236,11 +236,24 @@ def main():
 
     nrow = ds.RasterYSize
     ncol = ds.RasterXSize
+    if nrow < 1 or ncol < 1:
+        ds.Close()
+        raise RuntimeError(f"Raster has invalid dimensions ({nrow}, {ncol}): {args.grid}")
     gt = ds.GetGeoTransform()
     dx = abs(gt[1])
     dy = abs(gt[5])
+    if dx <= 0.0 or dy <= 0.0:
+        ds.Close()
+        raise RuntimeError(f"Raster has non-positive pixel resolution ({dx}, {dy}): {args.grid}")
     if abs(gt[2]) > 1e-12 or abs(gt[4]) > 1e-12:
+        ds.Close()
         raise RuntimeError("Rotated rasters are not supported")
+    if int(args.supersample) < 1:
+        ds.Close()
+        raise ValueError("--supersample must be >= 1")
+    if int(args.tile_size) < 1:
+        ds.Close()
+        raise ValueError("--tile-size must be >= 1")
 
     band_map = resolve_band_indices(ds)
 
@@ -254,6 +267,7 @@ def main():
                 "water_pct", "wetlands_pct", "ice_snow_pct",
                 "total_unavail_union_pct", "foreign_ca_pct", "foreign_mx_pct",
             ])
+        ds.Close()
         return
 
     # Continuous pixel-center coordinates
@@ -343,11 +357,16 @@ def main():
                     valid_conv = conv[2 * max_rad_px:2 * max_rad_px + out_h,
                                       2 * max_rad_px:2 * max_rad_px + out_w]
                     np.clip(valid_conv, 0.0, 1.0, out=valid_conv)
+                    valid_conv[valid_conv < 1e-12] = 0.0
                     vals = bilinear_sample(valid_conv, rf_loc, cf_loc)
                     np.clip(vals, 0.0, 1.0, out=vals)
+                    vals[vals < 1e-12] = 0.0
                     raw_fracs[bname][pt_idx, k_idx] = vals
 
         del k_ffts, win_pad
+
+    ds.Close()
+    ds = None
 
     # Write output CSV matching exact schema
     ring_labels = [format_ring_label(r_in, r_out) for r_in, r_out in intervals]

@@ -85,31 +85,40 @@ f_parse_lu_frac_df <- function(df, n_lyr, layer_names) {
   )
 
   if (n_lyr == 1L) {
+    any_hit <- rep(FALSE, n)
     for (col_nm in names(df)) {
       if (!grepl("^frac_", col_nm)) next
       code <- suppressWarnings(as.integer(sub("^frac_", "", col_nm)))
       if (is.na(code)) next
-      v <- as.numeric(df[[col_nm]])
+      v_raw <- as.numeric(df[[col_nm]])
+      hit_k <- !is.na(v_raw) & (v_raw > 0)
+      any_hit <- any_hit | hit_k
+      v <- v_raw
       v[is.na(v)] <- 0
-      res$f_covered <- res$f_covered + v
       if (code >= 0L && code <= 15L) {
+        res$f_covered <- res$f_covered + v
         if (bitwAnd(code, 1L) != 0L) res$f_slope <- res$f_slope + v
         if (bitwAnd(code, 2L) != 0L) res$f_inland <- res$f_inland + v
         if (bitwAnd(code, 4L) != 0L) res$f_wet <- res$f_wet + v
         if (bitwAnd(code, 8L) != 0L) res$f_ice <- res$f_ice + v
         if (code >= 1L) res$f_union <- res$f_union + v
       } else if (code == 20L) {
+        res$f_covered <- res$f_covered + v
         res$f_gl <- res$f_gl + v
         res$f_union <- res$f_union + v
       } else if (code == 21L) {
+        res$f_covered <- res$f_covered + v
         res$f_ocean <- res$f_ocean + v
         res$f_union <- res$f_union + v
       } else if (code == 22L) {
+        res$f_covered <- res$f_covered + v
         res$f_ca <- res$f_ca + v
       } else if (code == 23L) {
+        res$f_covered <- res$f_covered + v
         res$f_mx <- res$f_mx + v
       }
     }
+    res$f_covered[!any_hit] <- NA_real_
   } else {
     canonical <- c(
       "slope", "ocean", "great_lakes", "inland_water",
@@ -141,7 +150,14 @@ f_parse_lu_frac_df <- function(df, n_lyr, layer_names) {
     res$f_ca <- get_band("foreign_ca", 8L)
     res$f_mx <- get_band("foreign_mx", 9L)
     f_uspw <- get_band("us_plus_water", 10L)
-    res$f_covered <- ifelse(is.na(f_uspw), 0, f_uspw + ifelse(is.na(res$f_ca), 0, res$f_ca) + ifelse(is.na(res$f_mx), 0, res$f_mx))
+    any_finite <- !is.na(f_uspw) | !is.na(res$f_ca) | !is.na(res$f_mx)
+    res$f_covered <- ifelse(
+      any_finite,
+      ifelse(is.na(f_uspw), 0, f_uspw) +
+        ifelse(is.na(res$f_ca), 0, res$f_ca) +
+        ifelse(is.na(res$f_mx), 0, res$f_mx),
+      NA_real_
+    )
   }
   res
 }
@@ -189,8 +205,14 @@ lu_extract_exact <- function(lu_rast_path,
 
   r <- terra::rast(lu_rast_path)
   n_lyr <- terra::nlyr(r)
+  if (n_lyr != 1L && n_lyr < 10L) {
+    stop("lu_rast_path must have 1 layer (30m) or at least 10 bands (150m/300m); got ", n_lyr, ".")
+  }
   layer_names <- terra::names(r)
   target_crs <- sf::st_crs(terra::crs(r))
+  if (is.na(target_crs)) {
+    stop("lu_rast_path must have a valid non-NA CRS.")
+  }
 
   prep <- f_prep_extract_geoms(sf_geom, target_crs, id_col, extra_id_cols)
   n_rows <- nrow(prep$sf_proj)
@@ -251,6 +273,16 @@ lu_extract_exact <- function(lu_rast_path,
     f_covered[pos] <- parsed$f_covered
   }
 
+  bad_cov <- !is.na(f_covered) & (f_covered < (1 - 1e-3) | f_covered > (1 + 1e-3))
+  if (any(bad_cov)) {
+    stop(
+      "lu_extract_exact(): invalid class coverage (f_covered outside [1 - 1e-3, 1 + 1e-3]) for ",
+      sum(bad_cov), " polygon(s); min f_covered = ", sprintf("%.6f", min(f_covered[bad_cov])),
+      ", max f_covered = ", sprintf("%.6f", max(f_covered[bad_cov])),
+      ". Check raster integrity or class codes."
+    )
+  }
+
   has_cov <- !is.na(f_covered) & (f_covered > 0)
   tot_km2 <- prep$areas_m2[valid_idx] / 1e6
   uspw_share <- pmax(0, pmin(1, 1 - f_ca - f_mx))
@@ -297,6 +329,12 @@ f_parse_buildable_frac_df <- function(df, n_lyr, layer_names) {
     f4 = zero, f5 = zero, f6 = zero, f_covered = zero
   )
   if (n_lyr == 1L) {
+    any_hit <- rep(FALSE, n)
+    for (col_nm in names(df)) {
+      if (!grepl("^frac_", col_nm)) next
+      v_raw <- as.numeric(df[[col_nm]])
+      any_hit <- any_hit | (!is.na(v_raw) & (v_raw > 0))
+    }
     for (k in 0:6) {
       col_nm <- paste0("frac_", k)
       if (col_nm %in% names(df)) {
@@ -306,11 +344,13 @@ f_parse_buildable_frac_df <- function(df, n_lyr, layer_names) {
         out$f_covered <- out$f_covered + v
       }
     }
+    out$f_covered[!any_hit] <- NA_real_
   } else {
     canonical <- c(
       "buildable_open", "dev_flat", "dev_steep",
       "park_open", "park_dev", "phys_unavail", "foreign"
     )
+    any_hit <- rep(FALSE, n)
     for (pos in seq_len(7L)) {
       nm <- canonical[pos]
       cand1 <- paste0("mean.", nm)
@@ -325,12 +365,15 @@ f_parse_buildable_frac_df <- function(df, n_lyr, layer_names) {
         NULL
       }
       if (!is.null(col_hit)) {
-        v <- as.numeric(df[[col_hit]])
+        v_raw <- as.numeric(df[[col_hit]])
+        any_hit <- any_hit | !is.na(v_raw)
+        v <- v_raw
         v[is.na(v)] <- 0
         out[[paste0("f", pos - 1L)]] <- v
         out$f_covered <- out$f_covered + v
       }
     }
+    out$f_covered[!any_hit] <- NA_real_
   }
   out
 }
@@ -380,11 +423,32 @@ lu_extract_buildable <- function(buildable_rast_path,
     stop("straddler_30m_rast_path does not exist: ", straddler_30m_rast_path)
   }
   chunk_size <- as.integer(chunk_size)
+  if (length(chunk_size) != 1L || is.na(chunk_size) || chunk_size < 1L) {
+    stop("chunk_size must be a positive integer.")
+  }
 
   r <- terra::rast(buildable_rast_path)
   n_lyr <- terra::nlyr(r)
+  if (n_lyr != 1L && n_lyr < 7L) {
+    stop("buildable_rast_path must have 1 layer (30m) or at least 7 bands (150m); got ", n_lyr, ".")
+  }
   layer_names <- terra::names(r)
   target_crs <- sf::st_crs(terra::crs(r))
+  if (is.na(target_crs)) {
+    stop("buildable_rast_path must have a valid non-NA CRS.")
+  }
+
+  r30 <- NULL
+  if (n_lyr > 1L && !is.null(straddler_30m_rast_path)) {
+    r30 <- terra::rast(straddler_30m_rast_path)
+    if (terra::nlyr(r30) != 1L) {
+      stop("straddler_30m_rast_path must be a 1-layer raster; got ", terra::nlyr(r30), ".")
+    }
+    r30_crs <- sf::st_crs(terra::crs(r30))
+    if (is.na(r30_crs) || r30_crs != target_crs) {
+      stop("CRS mismatch between buildable_rast_path and straddler_30m_rast_path.")
+    }
+  }
 
   prep <- f_prep_extract_geoms(sf_geom, target_crs, id_col, extra_id_cols)
   n_rows <- nrow(prep$sf_proj)
@@ -441,16 +505,17 @@ lu_extract_buildable <- function(buildable_rast_path,
   }
 
   # Route small or boundary-straddling units to 30m raster when extracting on 150m grid
-  if (n_lyr > 1L && !is.null(straddler_30m_rast_path)) {
+  if (n_lyr > 1L && !is.null(r30)) {
     tot_km2_valid <- prep$areas_m2[valid_idx] / 1e6
     straddler_pos <- which(
       tot_km2_valid < 1.0 |
-      f_cov <= 0 |
+      is.na(f_cov) |
+      f_cov < (1 - 1e-4) |
+      (f5 > 0 & f5 < 1) |
       (f6 > 0 & f6 < 1) |
       ((f3 + f4) > 0 & (f3 + f4) < 1)
     )
     if (length(straddler_pos) > 0L) {
-      r30 <- terra::rast(straddler_30m_rast_path)
       strad_starts <- seq.int(1L, length(straddler_pos), by = chunk_size)
       for (s in strad_starts) {
         e <- min(s + chunk_size - 1L, length(straddler_pos))
@@ -473,6 +538,16 @@ lu_extract_buildable <- function(buildable_rast_path,
         f_cov[pos] <- parsed$f_covered
       }
     }
+  }
+
+  bad_cov <- !is.na(f_cov) & (f_cov < (1 - 1e-3) | f_cov > (1 + 1e-3))
+  if (any(bad_cov)) {
+    stop(
+      "lu_extract_buildable(): invalid class coverage (f_covered outside [1 - 1e-3, 1 + 1e-3]) for ",
+      sum(bad_cov), " polygon(s); min f_covered = ", sprintf("%.6f", min(f_cov[bad_cov])),
+      ", max f_covered = ", sprintf("%.6f", max(f_cov[bad_cov])),
+      ". Check raster integrity or class codes."
+    )
   }
 
   tot_km2 <- prep$areas_m2[valid_idx] / 1e6

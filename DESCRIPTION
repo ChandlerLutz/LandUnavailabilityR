@@ -1,6 +1,6 @@
 Package: LandUnavailabilityR
 Title: Fast Disaggregated Physical Land Unavailability and Buildable Land Engine
-Version: 1.0.0
+Version: 1.0.1
 Authors@R: person("Chandler", "Lutz", email = "chandler.lutz@gmail.com", role = c("aut", "cre"))
 Description: Computes disaggregated physical land unavailability, buildable land,
     annular ring and directional wedge summaries, overlap-save FFT ring

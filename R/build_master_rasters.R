@@ -233,6 +233,8 @@ f_run_master_raster_pipeline <- function(dem_files,
       marine_flood_count = get_scalar("marine_flood_count"),
       residual_ca_count = get_scalar("residual_ca_count"),
       residual_mx_count = get_scalar("residual_mx_count"),
+      residual_gl_count = get_scalar("residual_gl_count"),
+      residual_ocean_count = get_scalar("residual_ocean_count"),
       step_a_dedup_pairs = get_scalar("step_a_dedup_pairs")
     )
   )

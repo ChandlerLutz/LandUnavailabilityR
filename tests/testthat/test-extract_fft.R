@@ -122,4 +122,46 @@ test_that("lu_extract_fft_rings matches 30m exactextractr and guards foreign/emp
   expect_lt(max(abs(m_outer$wetlands_pct_fft - m_outer$wetlands_pct_ex)), 0.025)
   expect_lt(max(abs(m_outer$foreign_ca_pct_fft - m_outer$foreign_ca_pct_ex)), 0.025)
   expect_lt(max(abs(m_outer$total_unavail_union_pct_fft - m_outer$total_unavail_union_pct_ex)), 0.025)
+
+  # L-1: Positive irfft2 roundoff noise (< 1e-12) must snap to exact 0.0 on zero bands
+  center_outer <- out_fft[GEOID == "center_pt" & ring_label != "ring_00_05km"]
+  expect_true(all(center_outer$ocean_pct == 0))
+  expect_true(all(center_outer$great_lakes_pct == 0))
+  expect_true(all(center_outer$foreign_mx_pct == 0))
+
+  # M-6 & L-1 input guards: unique non-NA id_col, meter CRS, exact_30m CRS match, exact_radii_max_km
+  dup_pts <- sf::st_sf(
+    GEOID = c("dup", "dup"),
+    geometry = sf::st_sfc(sf::st_point(c(22000, 1022000)), sf::st_point(c(23000, 1022000)), crs = 5070L)
+  )
+  expect_error(lu_extract_fft_rings(p300, dup_pts, radii_km = c(0, 5)), "unique non-NA")
+
+  na_pts <- sf::st_sf(
+    GEOID = c("ok", NA_character_),
+    geometry = sf::st_sfc(sf::st_point(c(22000, 1022000)), sf::st_point(c(23000, 1022000)), crs = 5070L)
+  )
+  expect_error(lu_extract_fft_rings(p300, na_pts, radii_km = c(0, 5)), "unique non-NA")
+
+  expect_error(lu_extract_fft_rings(p300, ca_pt, radii_km = c(0, 5), exact_radii_max_km = -1), "exact_radii_max_km")
+
+  # Geographic CRS rejected for FFT grid
+  r_ll <- terra::rast(lapply(1:10, function(k) {
+    rk <- terra::rast(nrows = 5, ncols = 5, xmin = -96, xmax = -95, ymin = 39, ymax = 40, crs = "EPSG:4326")
+    terra::values(rk) <- if (k == 10) 1 else 0
+    rk
+  }))
+  names(r_ll) <- names(bands_mat)
+  p_ll <- file.path(tmp_dir, "lu_ll.tif")
+  terra::writeRaster(r_ll, p_ll, datatype = "FLT4S", overwrite = TRUE)
+  expect_error(lu_extract_fft_rings(p_ll, ca_pt, radii_km = c(0, 5)), "projected meter-based CRS")
+
+  # CRS mismatch between exact_30m_rast_path and grid_300m_path rejected
+  r_ex_ll <- terra::rast(nrows = 5, ncols = 5, xmin = -96, xmax = -95, ymin = 39, ymax = 40, crs = "EPSG:4326")
+  terra::values(r_ex_ll) <- 0L
+  p_ex_ll <- file.path(tmp_dir, "ex_ll.tif")
+  terra::writeRaster(r_ex_ll, p_ex_ll, datatype = "INT1U", overwrite = TRUE)
+  expect_error(
+    lu_extract_fft_rings(p300, ca_pt, radii_km = c(0, 5), exact_30m_rast_path = p_ex_ll),
+    "CRS mismatch"
+  )
 })

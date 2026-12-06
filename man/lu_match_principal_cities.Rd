@@ -32,7 +32,7 @@ lu_match_principal_cities(
 \item{pop_col}{Character scalar population column name in \code{pop_dt}
 (default \code{"pop"}).}
 
-\item{overlap_thresh}{Numeric scalar overlap threshold in \code{(0, 1]}
+\item{overlap_thresh}{Numeric scalar overlap threshold in \code{(0, 1)}
 (default \code{0.5}).}
 
 \item{conus_only}{Logical; if \code{TRUE} (default), filters \code{cbsa_sf}
